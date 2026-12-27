@@ -23,7 +23,7 @@ dependencies:
   googleapis: ^13.2.0      # Adicionado para interagir com o Google Drive
   intl: ^0.20.3
   file_picker: ^8.0.0
-  workmanager: 0.10.10
+  workmanager: 0.10.11
   flutter_secure_storage: ^10.3.4
   cryptography: ^2.9.0
 
