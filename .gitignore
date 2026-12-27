@@ -46,3 +46,16 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Distribution credentials and private user data must never enter source control.
+*.keystore
+*.jks
+*.p12
+*.pfx
+key.properties
+.env
+.env.*
+*.db
+*.db-*
+*.apk
+*.aab

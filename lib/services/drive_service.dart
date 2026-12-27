@@ -290,6 +290,10 @@ class DriveService {
 
   Future<PreparedBackup> prepararRestauro(RemoteBackup remote) =>
       store.locked((_, state) async {
+        if ((int.tryParse(remote.size ?? '') ?? 0) > 64 * 1024 * 1024) {
+          throw const FormatException(
+              'A cópia excede o tamanho máximo permitido.');
+        }
         final account = await _account();
         _checkAccount(account, state);
         final client = await _client(account!);
@@ -301,7 +305,14 @@ class DriveService {
           final file = File('${directory.path}/backup.db');
           final sink = file.openWrite();
           try {
-            await sink.addStream(media.stream);
+            var received = 0;
+            await for (final chunk in media.stream) {
+              received += chunk.length;
+              if (received > 64 * 1024 * 1024) {
+                throw const FormatException('A cópia é demasiado grande.');
+              }
+              sink.add(chunk);
+            }
           } finally {
             await sink.close();
           }

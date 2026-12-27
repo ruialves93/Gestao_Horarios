@@ -1,7 +1,7 @@
 name: gestao_horarios
 description: "Gestao de Horarios e Ferias - Rui Barata"
 publish_to: 'none'
-version: 1.0.7+8
+version: 1.0.8+9
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -24,6 +24,8 @@ dependencies:
   intl: ^0.20.3
   file_picker: ^8.0.0
   workmanager: 0.10.10
+  flutter_secure_storage: ^10.3.4
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

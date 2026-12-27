@@ -105,12 +105,14 @@ void main() {
         scheduler: scheduler,
         now: () => now,
         clientFactory: (_) => MockClient((request) async {
-              if (request.url.queryParameters['alt'] == 'media')
+              if (request.url.queryParameters['alt'] == 'media') {
                 return http.Response.bytes(downloaded, 200,
                     headers: {'content-type': 'application/octet-stream'});
+              }
               if (request.url.path.contains('/upload/')) {
-                if (failUpload)
+                if (failUpload) {
                   return http.Response('{"error":{"message":"offline"}}', 503);
+                }
                 uploads++;
                 return http.Response('{"id":"created-id"}', 200,
                     headers: {'content-type': 'application/json'});
@@ -253,6 +255,25 @@ void main() {
             db.execute('CREATE TABLE unrelated(id INTEGER)'));
     final path = other.path;
     await other.close();
+    expect(await data.restaurarBaseDeDados(path), isFalse);
+    expect((await data.resumoAtual()).lastDate, '2026-10-16');
+  });
+
+  test('backup triggers are rejected before altering any current records',
+      () async {
+    final path = p.join(directory.path, 'trigger-source.db');
+    final source = await createData(path, ['2026-09-20']);
+    await source.execute(
+        "CREATE TRIGGER unwanted AFTER INSERT ON registos BEGIN DELETE FROM perfil; END");
+    await source.close();
+    expect(await data.restaurarBaseDeDados(path), isFalse);
+    expect((await data.resumoAtual()).lastDate, '2026-10-16');
+  });
+  test('backup text substituted for numeric hours is rejected', () async {
+    final path = p.join(directory.path, 'invalid-hours.db');
+    final source = await createData(path, ['2026-09-20']);
+    await source.update('registos', {'horasEfetivas': 'not-a-number'});
+    await source.close();
     expect(await data.restaurarBaseDeDados(path), isFalse);
     expect((await data.resumoAtual()).lastDate, '2026-10-16');
   });

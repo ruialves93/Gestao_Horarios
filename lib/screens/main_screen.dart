@@ -7,6 +7,9 @@ import '../helpers/export_helper.dart';
 import 'day_modal.dart';
 import 'settings_modal.dart';
 import 'drive_backup_dialog.dart';
+import 'month_calendar_grid.dart';
+import 'authentication_gate.dart';
+import '../services/device_lock.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -23,6 +26,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Map<String, Map<String, dynamic>> _registosMes = {};
   double _saldoBancoGlobal = 0.0;
   bool _carregando = true;
+  DateTime? _backgroundedAt;
 
   @override
   void initState() {
@@ -39,16 +43,43 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _recuperarCopiasAutomaticas();
+    if (state == AppLifecycleState.paused) _backgroundedAt = DateTime.now();
+    if (state == AppLifecycleState.resumed) _resume();
+  }
+
+  Future<void> _resume() async {
+    final since = _backgroundedAt;
+    _backgroundedAt = null;
+    if (since != null &&
+        DateTime.now().difference(since) >= const Duration(minutes: 1)) {
+      try {
+        final lock = await DeviceLock.instance.status();
+        if (!mounted) return;
+        if (lock.enabled) {
+          Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(builder: (_) => const AuthenticationGate()),
+              (_) => false);
+          return;
+        }
+      } catch (_) {
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const AuthenticationGate()),
+            (_) => false);
+        return;
+      }
+    }
+    await _recuperarCopiasAutomaticas();
   }
 
   Future<void> _recuperarCopiasAutomaticas() async {
     try {
       await DriveService.instance.recuperarAgendamento();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Não foi possível agendar as cópias: $e')));
+      }
     }
   }
 
@@ -57,9 +88,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     await UpdateService.verificarEForcarAtualizacao(context);
     final connected = await DriveService.instance.recuperarSessaoAoAbrir((msg) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(msg)));
+      }
     });
     if (!mounted) return;
     if (connected) {
@@ -819,18 +851,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     int diasNoMes = ultimoDiaDoMes.day;
     int diaSemanaInicio = primeiroDiaDoMes.weekday - 1;
 
-    List<Widget> cabecalhos = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-        .map((d) => Center(
-              child: Text(
-                d,
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: Colors.grey),
-              ),
-            ))
-        .toList();
-
     List<Widget> celulas = [];
 
     for (int i = 0; i < diaSemanaInicio; i++) {
@@ -944,24 +964,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       );
     }
 
-    return Column(
-      children: [
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: cabecalhos,
-        ),
-        const SizedBox(height: 2),
-        Expanded(
-          child: GridView.count(
-            crossAxisCount: 7,
-            childAspectRatio: 0.85,
-            physics: const BouncingScrollPhysics(),
-            children: celulas,
-          ),
-        ),
-      ],
-    );
+    return MonthCalendarGrid(cells: celulas);
   }
 }

@@ -43,8 +43,9 @@ void main() {
               : null;
         case 'query':
           final sql = args['sql'] as String;
-          if (sql.toUpperCase().startsWith('PRAGMA BUSY_TIMEOUT'))
+          if (sql.toUpperCase().startsWith('PRAGMA BUSY_TIMEOUT')) {
             timeoutQueries++;
+          }
           final result =
               connection!.select(sql, (args['arguments'] as List?) ?? []);
           return {

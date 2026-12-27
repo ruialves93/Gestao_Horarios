@@ -144,6 +144,12 @@ class DatabaseHelper {
 
   Future<int> salvarPerfil(Map<String, dynamic> perfil) async {
     final db = await database;
+    perfil = Map<String, dynamic>.from(perfil);
+    for (final key in ['codigoPin', 'pinSeguranca', 'pinApp']) {
+      if (perfil.containsKey(key)) perfil[key] = '';
+    }
+    perfil['pinAtivo'] = 0;
+    perfil['biometriaAtiva'] = 0;
     final count =
         Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM perfil'));
     if (count == null || count == 0) {
@@ -287,10 +293,36 @@ class DatabaseHelper {
         mode.first.values.first.toString().toLowerCase() != 'delete') {
       throw StateError('Não foi possível preparar a base de dados para cópia.');
     }
-    return db.transaction((txn) async {
+    final rawBytes = await db.transaction((txn) async {
       await txn.rawQuery('SELECT count(*) FROM sqlite_master');
       return File(db.path).readAsBytes();
     }, exclusive: true);
+    final directory =
+        await Directory.systemTemp.createTemp('horarios_clean_backup_');
+    Database? copy;
+    try {
+      final file = await File('${directory.path}/copy.db')
+          .writeAsBytes(rawBytes, flush: true);
+      copy = await openDatabase(file.path, singleInstance: false);
+      await copy.rawQuery('PRAGMA secure_delete = ON');
+      final columns = (await copy.rawQuery('PRAGMA table_info(perfil)'))
+          .map((r) => r['name'])
+          .toSet();
+      final clean = <String, Object?>{
+        for (final name in ['codigoPin', 'pinSeguranca', 'pinApp'])
+          if (columns.contains(name)) name: '',
+        for (final name in ['pinAtivo', 'biometriaAtiva'])
+          if (columns.contains(name)) name: 0,
+      };
+      if (clean.isNotEmpty) await copy.update('perfil', clean);
+      await copy.execute('VACUUM');
+      await copy.close();
+      copy = null;
+      return await file.readAsBytes();
+    } finally {
+      await copy?.close();
+      await directory.delete(recursive: true);
+    }
   }
 
   Future<bool> exportarEGuardarBaseDeDados() async {
@@ -324,12 +356,52 @@ class DatabaseHelper {
         row['primeira'] as String?, row['ultima'] as String?);
   }
 
+  Future<String> guardarAntesAtualizacao(String version) async {
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+      throw const FormatException('Versão inválida.');
+    }
+    final current = await database;
+    final copy = File('${current.path}.before-update-$version.db');
+    await copy.writeAsBytes(await lerCopiaSeguranca(), flush: true);
+    await inspecionarCopia(copy.path);
+    return copy.path;
+  }
+
   Future<void> fechar() async {
     await _database?.close();
     _database = null;
   }
 
+  Future<void> limparCredenciaisLegadas() async {
+    final db = await database;
+    final columns = (await db.rawQuery('PRAGMA table_info(perfil)'))
+        .map((r) => r['name'])
+        .toSet();
+    final values = <String, Object?>{
+      for (final name in ['codigoPin', 'pinSeguranca', 'pinApp'])
+        if (columns.contains(name)) name: '',
+      for (final name in ['pinAtivo', 'biometriaAtiva'])
+        if (columns.contains(name)) name: 0,
+    };
+    if (values.isNotEmpty) {
+      final existing = await db.query('perfil');
+      final changed = existing.any((row) =>
+          values.entries.any((entry) => row[entry.key] != entry.value));
+      if (!changed) return;
+      await db.rawQuery('PRAGMA secure_delete = ON');
+      await db.update('perfil', values);
+      await db.execute('VACUUM');
+    }
+  }
+
   static Future<BackupSummary> inspecionarCopia(String caminho) async {
+    final file = File(caminho);
+    if (!await file.exists() ||
+        await file.length() < 100 ||
+        await file.length() > 64 * 1024 * 1024) {
+      throw const FormatException(
+          'O tamanho da cópia de segurança não é válido.');
+    }
     final db =
         await openDatabase(caminho, readOnly: true, singleInstance: false);
     try {
@@ -338,9 +410,10 @@ class DatabaseHelper {
         throw const FormatException('A cópia de segurança está danificada.');
       }
       final version = await db.getVersion();
-      if (version > 3)
+      if (version > 3) {
         throw const FormatException(
             'Esta cópia requer uma versão mais recente da aplicação.');
+      }
       for (final entry in {
         'perfil': {'id', 'nomeTrabalhador', 'salarioBase'},
         'registos': {'data', 'tipoDia', 'horasEfetivas', 'horasContratadas'},
@@ -353,6 +426,20 @@ class DatabaseHelper {
           throw const FormatException(
               'O ficheiro não é uma cópia válida desta aplicação.');
         }
+      }
+      final unsafe = await db.rawQuery(
+          "SELECT type FROM sqlite_master WHERE type IN ('trigger', 'view') OR upper(sql) LIKE '%CREATE VIRTUAL TABLE%'");
+      if (unsafe.isNotEmpty) {
+        throw const FormatException(
+            'Esta cópia contém estruturas não permitidas.');
+      }
+      final invalidProfile = await db.rawQuery(
+          "SELECT 1 FROM perfil WHERE typeof(salarioBase) NOT IN ('null','integer','real') OR abs(salarioBase) > 1000000000000 LIMIT 1");
+      final invalidRecords = await db.rawQuery(
+          "SELECT 1 FROM registos WHERE typeof(data) != 'text' OR length(data) != 10 OR typeof(tipoDia) NOT IN ('null','text') OR typeof(horasEfetivas) NOT IN ('null','integer','real') OR typeof(horasContratadas) NOT IN ('null','integer','real') OR abs(horasEfetivas) > 1000000 OR abs(horasContratadas) > 1000000 LIMIT 1");
+      if (invalidProfile.isNotEmpty || invalidRecords.isNotEmpty) {
+        throw const FormatException(
+            'Esta cópia contém valores incompatíveis com a aplicação.');
       }
       final result = (await db.rawQuery(
               'SELECT count(*) AS total, min(data) AS primeira, max(data) AS ultima FROM registos'))
@@ -382,6 +469,7 @@ class DatabaseHelper {
       final bytes = await lerCopiaSeguranca();
       await File('${current.path}.before-restore-$suffix')
           .writeAsBytes(bytes, flush: true);
+      await current.rawQuery('PRAGMA secure_delete = ON');
       await current
           .execute('ATTACH DATABASE ? AS restore_source', [staged.path]);
       attached = true;
@@ -402,6 +490,16 @@ class DatabaseHelper {
           await txn.execute(
               'INSERT INTO main.$table ($columns) SELECT $columns FROM restore_source.$table');
         }
+        final profileColumns = (await txn.rawQuery('PRAGMA table_info(perfil)'))
+            .map((r) => r['name'])
+            .toSet();
+        final clean = <String, Object?>{
+          for (final name in ['codigoPin', 'pinSeguranca', 'pinApp'])
+            if (profileColumns.contains(name)) name: '',
+          for (final name in ['pinAtivo', 'biometriaAtiva'])
+            if (profileColumns.contains(name)) name: 0,
+        };
+        if (clean.isNotEmpty) await txn.update('perfil', clean);
       });
       return true;
     } catch (_) {

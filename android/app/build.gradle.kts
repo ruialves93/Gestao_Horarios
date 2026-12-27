@@ -22,9 +22,19 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Reuse the installed identity, but never generate a replacement key.
+            signingConfig = signingConfigs.create("distribution") {
+                storeFile = file(System.getenv("GESTAO_KEYSTORE") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
+                storePassword = System.getenv("GESTAO_STORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("GESTAO_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("GESTAO_KEY_PASSWORD") ?: "android"
+            }
         }
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {
