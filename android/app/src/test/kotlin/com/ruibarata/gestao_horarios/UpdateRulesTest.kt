@@ -20,6 +20,7 @@ class UpdateRulesTest {
     @Test fun onlyTheSamePinnedSignerAndAnIncreasingBuildCanUpdateData() {
         val signer = setOf(UpdateRules.SIGNER)
         assertTrue(UpdateRules.candidate(UpdateRules.PACKAGE, "1.0.8", "1.0.8", 9, 8, signer, signer))
+        assertFalse(UpdateRules.candidate(UpdateRules.PACKAGE, "1.0.8", "1.0.8", 9, 8, signer, signer, true))
         assertFalse(UpdateRules.candidate(UpdateRules.PACKAGE, "1.0.8", "1.0.8", 9, 8, setOf("evil"), signer))
         assertFalse(UpdateRules.candidate(UpdateRules.PACKAGE, "1.0.8", "1.0.8", 7, 8, signer, signer))
         assertFalse(UpdateRules.candidate("other.app", "1.0.8", "1.0.8", 9, 8, signer, signer))

@@ -14,12 +14,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Falha ao validar as dependências.' }
 if ($LASTEXITCODE -ne 0) { throw 'Os testes falharam.' }
 & flutter build apk --release --no-pub
 if ($LASTEXITCODE -ne 0) { throw 'A compilação falhou.' }
+& ./android/gradlew.bat -p android :app:testDebugUnitTest --console=plain
+if ($LASTEXITCODE -ne 0) { throw 'Os testes Android de atualização falharam.' }
 $sdk = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
 $buildTools = Get-ChildItem -LiteralPath (Join-Path $sdk 'build-tools') -Directory | Sort-Object Name -Descending | Select-Object -First 1
 if (-not $buildTools) { throw 'Não foram encontradas ferramentas do Android.' }
 $apk = (Resolve-Path 'build/app/outputs/flutter-apk/app-release.apk').Path
 $badging = & (Join-Path $buildTools.FullName 'aapt.exe') dump badging $apk
 if ($LASTEXITCODE -ne 0 -or $badging[0] -notmatch "name='com.ruibarata.gestao_horarios'.*versionName='$([regex]::Escape($Version))'") { throw 'Aplicação ou versão inesperada.' }
+if ($badging -match 'application-debuggable') { throw 'Um APK de depuração não pode ser distribuído.' }
 $certificates = & (Join-Path $buildTools.FullName 'apksigner.bat') verify --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'A assinatura do APK não é válida.' }
 $signers = @($certificates | Select-String 'certificate SHA-256 digest: ([a-f0-9]{64})' | ForEach-Object { $_.Matches[0].Groups[1].Value })

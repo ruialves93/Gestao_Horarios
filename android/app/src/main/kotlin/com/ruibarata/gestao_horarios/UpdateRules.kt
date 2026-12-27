@@ -24,7 +24,7 @@ object UpdateRules {
             (url == original || uri.host in setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com"))
     } catch (_: Exception) { false }
     fun candidate(pkg: String, version: String?, expected: String, code: Long, installed: Long,
-                  signers: Set<String>, currentSigners: Set<String>): Boolean =
-        pkg == PACKAGE && version == expected && code > installed &&
+                  signers: Set<String>, currentSigners: Set<String>, debuggable: Boolean = false): Boolean =
+        !debuggable && pkg == PACKAGE && version == expected && code > installed &&
             signers == setOf(SIGNER) && currentSigners == setOf(SIGNER)
 }

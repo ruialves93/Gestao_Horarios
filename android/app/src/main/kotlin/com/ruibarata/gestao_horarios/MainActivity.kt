@@ -1,6 +1,7 @@
 package com.ruibarata.gestao_horarios
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -141,7 +142,8 @@ class MainActivity : FlutterFragmentActivity() {
         val code = if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode else candidate.versionCode.toLong()
         val installed = if (Build.VERSION.SDK_INT >= 28) current.longVersionCode else current.versionCode.toLong()
         require(UpdateRules.candidate(candidate.packageName, candidate.versionName, expectedVersion,
-            code, installed, signatures(candidate), signatures(current))) {
+            code, installed, signatures(candidate), signatures(current),
+            candidate.applicationInfo?.flags?.and(ApplicationInfo.FLAG_DEBUGGABLE) != 0)) {
             "Atualização recusada: assinatura, aplicação ou versão não corresponde à versão oficial."
         }
     }
