@@ -20,7 +20,7 @@ dependencies:
   http: ^1.2.1
   package_info_plus: ^8.3.1  # <--- Atualizado para resolver o conflito com o web package
   google_sign_in: ^6.2.1  # Adicionado para autenticação Google
-  googleapis: ^13.2.0      # Adicionado para interagir com o Google Drive
+  googleapis: ^19.0.0      # Adicionado para interagir com o Google Drive
   intl: ^0.20.3
   file_picker: ^8.0.0
   workmanager: 0.10.10
